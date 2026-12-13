@@ -1,0 +1,5 @@
+#!/usr/bin/env sh
+# Run the `project` CLI without an installation. It needs uv (https://docs.astral.sh/uv/).
+# To install the CLI on the PATH: uv tool install --editable scripts/project_cli
+here="$(cd "$(dirname "$0")" && pwd)"
+exec uv run --quiet --project "$here/project_cli" project "$@"
