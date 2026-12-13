@@ -21,12 +21,18 @@ The CLI finds the workspace root from `project.toml` in the current directory or
 | `project search QUERY [--in all\|code\|knowledge\|tasks]` | Full-text search. Filters: `--status`, `--tag`, `--type`, `--area`, `--priority`, `--path`, `--regex`, `--include-archive`. |
 | `project validate [--strict]` | Validate the knowledge and the tasks. |
 | `project knowledge list\|search\|show\|validate\|index` | Read and validate the OKF bundle. `index` writes the category `index.md` files. |
-| `project task list\|search\|ready\|show\|create\|update\|complete\|reopen\|archive\|graph\|validate\|index` | Read and change task files. `graph` prints the dependency graph as Mermaid. |
+| `project task list\|search\|ready\|show\|create\|update\|complete\|reopen\|archive\|board\|graph\|validate\|index` | Read and change task files. `board` shows a kanban board in the terminal; `graph` prints the dependency graph as Mermaid. |
 | `project epic list\|create` | Read and create epics. |
 
 Most commands have `--json`. Exit codes: 0 = success, 1 = the operation failed or the validation found errors, 2 = incorrect usage.
 
 Search uses ripgrep (`rg`) when it is on the PATH. Set `PROJECT_NO_RG=1` to use the Python fallback. The fallback does not read `.gitignore` files; it uses only `[code].exclude`.
+
+## Kanban board
+
+`project task board` shows the tasks as a read-only kanban board in the terminal (Rich): **Blocked**, **Pending** (waits for a dependency), **Ready** (can start now), **In progress**, and **Done** (the latest closed tasks, archive included). A card shows the ID, priority, title, area, epic, checked criteria (`criteria 2/4`), the unmet dependencies (`waits: ...`) and, for a blocked task, its last note.
+
+Options: `--epic`, `--area`, `--done N` (closed tasks to show, default 5, `0` hides the column), `--watch N` (full-screen, redraws every N seconds until Ctrl+C, so it follows changes made in another terminal).
 
 ## Dependency graph
 
