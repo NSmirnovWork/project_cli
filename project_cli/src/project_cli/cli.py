@@ -9,6 +9,7 @@ from __future__ import annotations
 import functools
 import json
 import sys
+from pathlib import Path
 from typing import Annotated
 
 import typer
@@ -22,6 +23,8 @@ from .okf import LIFECYCLE_STATUSES
 from .okf import OKF_VERSION
 from .search import SCOPES
 from .search import render as render_matches
+from .tasks import DESCRIPTION_PARTS
+from .tasks import EPIC_STATUSES
 from .tasks import PRIORITIES
 from .tasks import TASK_STATUSES
 from .tasks import TASK_TYPES
@@ -39,7 +42,7 @@ app = typer.Typer(
 )
 knowledge_app = typer.Typer(help="Read and validate the OKF knowledge bundle.", no_args_is_help=True)
 task_app = typer.Typer(help="Read, create, and change task files.", no_args_is_help=True)
-epic_app = typer.Typer(help="Read and create epics. An epic groups related tasks.", no_args_is_help=True)
+epic_app = typer.Typer(help="Read, create, and update epics. An epic groups related tasks.", no_args_is_help=True)
 app.add_typer(knowledge_app, name="knowledge")
 app.add_typer(task_app, name="task")
 app.add_typer(epic_app, name="epic")
@@ -429,14 +432,35 @@ def task_show(
     typer.echo(task.path.read_text(encoding="utf-8").rstrip("\n"))
 
 
+_PARTS_HELP = ", ".join(f"'### {name}'" for name in DESCRIPTION_PARTS)
+DescriptionOption = Annotated[
+    str | None, typer.Option("--description", help=f"The description. It needs the parts {_PARTS_HELP}.")
+]
+DescriptionFileOption = Annotated[
+    Path | None, typer.Option("--description-file", help="A UTF-8 Markdown file with the description.")
+]
+
+
+def _description(text: str | None, file: Path | None) -> str | None:
+    if file is None:
+        return text
+    if text is not None:
+        raise ProjectError("Give --description or --description-file, not both.")
+    try:
+        return file.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise ProjectError(f"Cannot read the description file {file}: {exc}.") from exc
+
+
 @task_app.command("create")
 @handle_errors
 def task_create(
     title: Annotated[str, typer.Option("--title", help="A short title. Use the imperative form.")],
     type_: Annotated[str, typer.Option("--type", help=f"One of: {', '.join(TASK_TYPES)}.")],
     area: Annotated[str, typer.Option("--area", help="The area. See [tasks].areas in project.toml.")],
-    description: Annotated[str, typer.Option("--description", help="What to do and why.")],
     criterion: Annotated[list[str], typer.Option("--criterion", help="An acceptance criterion. Repeat it.")],
+    description: DescriptionOption = None,
+    description_file: DescriptionFileOption = None,
     priority: Annotated[str, typer.Option("--priority", help=f"One of: {', '.join(PRIORITIES)}.")] = "medium",
     tag: Annotated[list[str] | None, typer.Option("--tag", help="A tag. Repeat it.")] = None,
     depends_on: Annotated[list[str] | None, typer.Option("--depends-on", help="A task ID. Repeat it.")] = None,
@@ -454,7 +478,7 @@ def task_create(
         title=title,
         task_type=type_,
         area=area,
-        description=description,
+        description=_description(description, description_file) or "",
         criteria=criterion,
         priority=priority,
         tags=tag,
@@ -477,6 +501,8 @@ def task_update(
     area: Annotated[str | None, typer.Option("--area", help="The new area.")] = None,
     title: Annotated[str | None, typer.Option("--title", help="The new title.")] = None,
     epic: Annotated[str | None, typer.Option("--epic", help="The epic ID. An empty value removes it.")] = None,
+    description: DescriptionOption = None,
+    description_file: DescriptionFileOption = None,
     tag: Annotated[list[str] | None, typer.Option("--tag", help="Add a tag. Repeat it.")] = None,
     remove_tag: Annotated[list[str] | None, typer.Option("--remove-tag", help="Remove a tag.")] = None,
     depends_on: Annotated[list[str] | None, typer.Option("--depends-on", help="Add a dependency.")] = None,
@@ -509,6 +535,7 @@ def task_update(
         task_type=type_,
         area=area,
         title=title,
+        description=_description(description, description_file),
         epic=epic,
         add_tags=tag,
         remove_tags=remove_tag,
@@ -715,6 +742,22 @@ def epic_create(
     workspace = _workspace()
     epic = workspace.tasks.create_epic(title=title, description=description)
     _task_result(workspace, epic, "created", as_json)
+
+
+@epic_app.command("update")
+@handle_errors
+def epic_update(
+    epic_id: Annotated[str, typer.Argument(help="The epic ID.")],
+    status: Annotated[str, typer.Option("--status", help=f"One of: {', '.join(EPIC_STATUSES)}.")],
+    as_json: JsonOption = False,
+) -> None:
+    """Change the status of an epic.
+
+    'completed' and 'cancelled' are refused while the epic has open tasks.
+    """
+    workspace = _workspace()
+    epic = workspace.tasks.set_epic_status(epic_id, status)
+    _task_result(workspace, epic, "updated", as_json)
 
 
 def main() -> None:

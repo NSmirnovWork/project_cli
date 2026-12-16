@@ -22,7 +22,7 @@ The CLI finds the workspace root from `project.toml` in the current directory or
 | `project validate [--strict]` | Validate the knowledge and the tasks. |
 | `project knowledge list\|search\|show\|validate\|index` | Read and validate the OKF bundle. `index` writes the category `index.md` files. |
 | `project task list\|search\|ready\|show\|create\|update\|complete\|reopen\|archive\|board\|graph\|validate\|index` | Read and change task files. `board` shows a kanban board in the terminal; `graph` prints the dependency graph as Mermaid. |
-| `project epic list\|create` | Read and create epics. |
+| `project epic list\|create\|update` | Read and create epics. `update EPIC-001 --status completed` changes the status; `completed` and `cancelled` are refused while the epic has open tasks. |
 
 Most commands have `--json`. Exit codes: 0 = success, 1 = the operation failed or the validation found errors, 2 = incorrect usage.
 
@@ -59,6 +59,10 @@ The workspace repositories have long-lived branches (`[git].branches` in `projec
 - In an OKF `sources` entry, add `branch: <name>` (a project extension of OKF) for one path.
 
 Without a mark, a path that exists only on another configured branch gives a warning that names the branch; a path that exists nowhere is an error. `task create` / `task update --source` refuse an unmarked path that exists only on another branch. The lookup uses `git ls-tree` on the local branch (`refs/heads/<name>`) of the repository that contains the path.
+
+## Task descriptions
+
+`task create` needs `--description-file <path>` (or `--description`) with the parts `### Context`, `### What to do`, `### Out of scope` and `### How to verify`, each with text, so that a junior developer can do the task. `##` headings are refused. `task update --description-file` replaces the description. `task validate` warns about an open task without the parts; the CLI checks only that they are there, not how good the text is.
 
 ## Task file format
 

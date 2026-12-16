@@ -112,6 +112,14 @@ def cli_json(cli):
     return run
 
 
+def describe(what: str) -> str:
+    """A description with all required parts."""
+    return (
+        f"### Context\n\nWhy.\n\n### What to do\n\n{what}\n\n"
+        "### Out of scope\n\nNothing else.\n\n### How to verify\n\nRun the tests."
+    )
+
+
 def make_task(cli_json, title: str, *extra: str) -> dict:
     return cli_json(
         "task",
@@ -123,7 +131,7 @@ def make_task(cli_json, title: str, *extra: str) -> dict:
         "--area",
         "app",
         "--description",
-        f"Do {title}.",
+        describe(f"Do {title}."),
         "--criterion",
         "First criterion.",
         "--criterion",

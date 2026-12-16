@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+from conftest import describe
 from conftest import make_task
 
 from project_cli import frontmatter
@@ -51,7 +53,7 @@ def test_create_refuses_duplicate_title(workspace: Path, cli, cli_json):
         "--area",
         "app",
         "--description",
-        "D.",
+        describe("D."),
         "--criterion",
         "C.",
         expect=1,
@@ -67,7 +69,7 @@ def test_create_refuses_duplicate_title(workspace: Path, cli, cli_json):
         "--area",
         "app",
         "--description",
-        "D.",
+        describe("D."),
         "--criterion",
         "C.",
         "--allow-duplicate",
@@ -85,14 +87,17 @@ def test_create_validates_references(workspace: Path, cli):
         "--area",
         "app",
         "--description",
-        "D.",
+        describe("D."),
         "--criterion",
         "C.",
     ]
     assert "does not exist" in cli(*base, "--depends-on", "TASK-099", expect=1).stderr
     assert "knowledge concept" in cli(*base, "--knowledge", "domain/none", expect=1).stderr
     assert "source path" in cli(*base, "--source", "src/none.py", expect=1).stderr
-    assert "area 'web'" in cli(*base[:-4], "--area", "web", "--description", "D.", "--criterion", "C.", expect=1).stderr
+    assert (
+        "area 'web'"
+        in cli(*base[:-4], "--area", "web", "--description", describe("D."), "--criterion", "C.", expect=1).stderr
+    )
     assert (
         "type 'epic'"
         in cli(
@@ -106,7 +111,7 @@ def test_create_validates_references(workspace: Path, cli):
                 "--area",
                 "app",
                 "--description",
-                "D.",
+                describe("D."),
                 "--criterion",
                 "C.",
             ],
@@ -127,7 +132,7 @@ def test_update_changes_only_given_fields(workspace: Path, cli_json):
     assert after.meta["created"] == before.meta["created"]
     assert "Started work." in after.body
     assert "_None._" not in after.body
-    assert "## Description\n\nDo Add timer." in after.body
+    assert "### What to do\n\nDo Add timer." in after.body
 
 
 def test_update_without_options_is_an_error(workspace: Path, cli, cli_json):
@@ -269,6 +274,24 @@ def test_epics(workspace: Path, cli, cli_json):
     assert cli_json("task", "list", "--epic", "EPIC-001")[0]["id"] == "TASK-001"
 
 
+def test_epic_status(workspace: Path, cli, cli_json):
+    cli_json("epic", "create", "--title", "Live scoring", "--description", "Group the live work.")
+    make_task(cli_json, "Add timer", "--epic", "EPIC-001")
+
+    assert cli_json("epic", "update", "epic-001", "--status", "in_progress")["status"] == "in_progress"
+    assert "already" in cli("epic", "update", "EPIC-001", "--status", "in_progress", expect=1).stderr
+    assert "not valid" in cli("epic", "update", "EPIC-001", "--status", "blocked", expect=1).stderr
+    assert "does not exist" in cli("epic", "update", "EPIC-009", "--status", "pending", expect=1).stderr
+    for status in ("completed", "cancelled"):
+        assert "TASK-001" in cli("epic", "update", "EPIC-001", "--status", status, expect=1).stderr
+
+    cli("task", "update", "TASK-001", "--status", "cancelled")
+    assert cli_json("epic", "update", "EPIC-001", "--status", "completed")["status"] == "completed"
+    assert cli_json("epic", "list")[0]["status"] == "completed"
+    assert "| Live scoring | completed |" in (workspace / ".tasks" / "index.md").read_text(encoding="utf-8")
+    cli("task", "validate")
+
+
 def test_store_round_trip_keeps_unknown_text(workspace: Path, cli_json):
     task = make_task(cli_json, "Base")
     path = workspace / task["path"]
@@ -278,6 +301,57 @@ def test_store_round_trip_keeps_unknown_text(workspace: Path, cli_json):
     path.write_text(text, encoding="utf-8")
     Workspace.load().tasks.update("TASK-001", note="Note.")
     assert "## Extra\n\nKeep me." in path.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("description", "message"),
+    [
+        ("Do it.", "'### Context', '### What to do', '### Out of scope', '### How to verify'"),
+        (describe("D.").replace("Why.", ""), "parts with text under each: '### Context'."),
+        (describe("D.") + "\n\n## Notes\n\nX.", "cannot have '##' headings"),
+    ],
+)
+def test_create_refuses_incomplete_description(workspace: Path, cli, description: str, message: str):
+    result = cli(
+        "task",
+        "create",
+        "--title",
+        "X",
+        "--type",
+        "bug",
+        "--area",
+        "app",
+        "--description",
+        description,
+        "--criterion",
+        "C.",
+        expect=1,
+    )
+    assert message in result.stderr
+    assert not list((workspace / ".tasks").glob("tasks/*.md"))
+
+
+def test_description_file_replaces_the_description(workspace: Path, cli, cli_json):
+    task = make_task(cli_json, "Base")
+    source = workspace / "description.md"
+    source.write_text(describe("New steps."), encoding="utf-8-sig")
+    cli("task", "update", "TASK-001", "--description-file", str(source))
+    body = frontmatter.read(workspace / task["path"]).body
+    assert "New steps." in body and "Do Base." not in body
+    assert "- [ ] First criterion." in body and "## Implementation notes" in body
+    both = cli("task", "update", "TASK-001", "--description", "x", "--description-file", str(source), expect=1)
+    assert "not both" in both.stderr
+
+
+def test_validate_warns_about_an_incomplete_description(workspace: Path, cli_json):
+    task = make_task(cli_json, "Base")
+    path = workspace / task["path"]
+    text = path.read_text(encoding="utf-8").replace("### Out of scope", "Out of scope")
+    path.write_text(text, encoding="utf-8")
+    report = cli_json("task", "validate")
+    assert [issue["message"] for issue in report["issues"]] == [
+        "The description has no Out of scope part. Rewrite it with --description-file."
+    ]
 
 
 def cli_json_fail(cli, *args: str) -> dict:

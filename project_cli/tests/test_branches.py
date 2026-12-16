@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 from conftest import CONCEPT
+from conftest import describe
 from conftest import write
 
 from project_cli import branches as branches_module
@@ -139,7 +140,7 @@ def test_task_sources_use_the_branch_tag(repo: Path):
         title="Standalone work",
         task_type="feature",
         area="app",
-        description="Do it.",
+        description=describe("Do it."),
         criteria=["Done."],
         tags=["branch:standalone"],
         sources=["app/standalone/main.py"],
@@ -150,7 +151,7 @@ def test_task_sources_use_the_branch_tag(repo: Path):
             title="Untagged",
             task_type="feature",
             area="app",
-            description="Do it.",
+            description=describe("Do it."),
             criteria=["Done."],
             sources=["app/standalone/main.py"],
         )
